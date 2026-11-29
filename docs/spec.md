@@ -198,8 +198,8 @@ Signed parameter headers (all values strings):
 | Header | Value |
 | --- | --- |
 | `x-param-plat` | `1` |
-| `x-param-vn` | `4.42.0.2770` |
-| `x-param-vc` | `2770` |
+| `x-param-vn` | `4.49.0.6162` (client version `.` build) |
+| `x-param-vc` | `6162` (build) |
 | `x-param-pkgn` | `com.netease.gameviewer` |
 | `x-param-chn` | `gwqd` |
 | `x-param-lang` | `zh-CN` |
@@ -216,9 +216,16 @@ X-Param-SIGN = lowercase hex(HMAC-SHA256(sign_key, to_sign))
 ```
 
 Other headers: `Content-Type: application/json`, `Accept: application/json`,
-`User-Agent: UURemote/4.42.0 (Windows NT 10.0; Win64; x64)`. When a token exists:
+`User-Agent: UURemote/4.49.0 (Windows NT 10.0; Win64; x64)`. When a token exists:
 `Authorization: Bearer TOKEN`, `Cookie: nrd_access_token=TOKEN; nrd_csrf_access_token=CSRF`,
 `X-CSRF-TOKEN: CSRF`.
+
+uucli presents itself as the current official Windows client. The version and build live in one
+place, `client_version` / `client_build` in `src/wire.zig`, and feed these headers and connect
+options field 12 (§6.3). Upstream pinned `4.42.0.2770`; the API refused room joins from it with code
+2007 ("当前客户端版本较低") by 2026-11-29. When that happens again, take the version and build from
+the official Windows installer name (`UURemote_Setup_VERSION.BUILD_…exe`, the redirect target of
+`https://api.nrd.nie.163.com/api/v1/release/dl/1?channel=gwqd`).
 
 `sign_key` default is the `DEFAULT_SIGN_KEY` constant in upstream `src/auth.rs` (the key built into the
 official PC client, identical for all users). The config field overrides it if NetEase rotates the key.
@@ -459,7 +466,7 @@ binary: 0x04 ++ CONNECT_OPTIONS          (legacy prefix byte, as upstream tool c
 | 8: platform = 3 | 4: decoder {1:60, 2:1, 3:3840, 4:2160} |
 | 9: own `device_id` (bytes) | 6: display mode {1:1920, 2:1080, 3:60} |
 | 10: 1 | 7: size {1:1920, 2:1080} |
-| 12: client version `4.42.0` (bytes) | 8: 3, 9: device_id, 10: 1 (no field 12) |
+| 12: client version `4.49.0` (bytes) | 8: 3, 9: device_id, 10: 1 (no field 12) |
 
 Values come from upstream `DEFAULT_SHAPE` in `src/viewer_main.rs`; for capture types 8 and 9 upstream
 clears decoders, display modes, displays and codecs, and for all tools it clears the feature flags.
@@ -807,7 +814,8 @@ existing RTC fake-host and vector suites remain in their original modules.
   commit, so they are the authority on exact bytes. `zig build test` embeds the files. The Rust
   generator that wrote them (`tools/gen-vectors`) was removed after the vectors were committed; it
   is in git history (commit `aeff338`) if the upstream pin ever moves and the vectors have to be
-  regenerated. The vectors cover:
+  regenerated. They carry upstream's client version `4.42.0.2770`; the tests map it to the current
+  one (§5.1) and recompute the signature after checking upstream's. The vectors cover:
   - request signing: method, path, header map, body → signature;
   - `build_headers` with and without token;
   - protobuf: varint edge cases, `envelope`, `rpc`, portmap `frame`;

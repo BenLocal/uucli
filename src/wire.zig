@@ -164,7 +164,11 @@ pub fn hasField(data: []const u8, numbers: []const u32) bool {
 
 // --- Connect options and control request ------------------------------------------------------
 
-pub const client_version = "4.42.0";
+/// The official Windows client uucli presents itself as: field 12 below, and the User-Agent and
+/// `x-param-vn` / `x-param-vc` headers in api.zig. The API refuses room joins from versions it
+/// considers too old (code 2007); bump both to the current official release then (spec §5.1).
+pub const client_version = "4.49.0";
+pub const client_build = "6162";
 pub const platform = 3;
 
 /// ConnectOptions for a tool session (upstream `Shape::connect_options` with the built-in shape, as

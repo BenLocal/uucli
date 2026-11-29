@@ -7,6 +7,7 @@ const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const HmacSha256 = std.crypto.auth.hmac.sha2.HmacSha256;
 const Config = @import("config.zig").Config;
+const wire = @import("wire.zig");
 
 pub const base_url = "https://api.nrd.nie.163.com";
 
@@ -17,7 +18,8 @@ pub const default_sign_key = "alWiSzXZTLu3WfFnw13uBru3";
 /// API code for an invalid or expired login token.
 pub const code_token_invalid = 1120;
 
-pub const user_agent = "UURemote/4.42.0 (Windows NT 10.0; Win64; x64)";
+pub const user_agent = "UURemote/" ++ wire.client_version ++ " (Windows NT 10.0; Win64; x64)";
+const version_name = wire.client_version ++ "." ++ wire.client_build;
 
 pub const Param = struct { name: []const u8, value: []const u8 };
 
@@ -83,8 +85,8 @@ pub fn buildHeaders(h: *Headers, cfg: *const Config, method: []const u8, path: [
     var n: usize = 0;
     const fixed = [_]Param{
         .{ .name = "x-param-plat", .value = "1" },
-        .{ .name = "x-param-vn", .value = "4.42.0.2770" },
-        .{ .name = "x-param-vc", .value = "2770" },
+        .{ .name = "x-param-vn", .value = version_name },
+        .{ .name = "x-param-vc", .value = wire.client_build },
         .{ .name = "x-param-pkgn", .value = "com.netease.gameviewer" },
         .{ .name = "x-param-chn", .value = "gwqd" },
         .{ .name = "x-param-lang", .value = "zh-CN" },
@@ -640,12 +642,12 @@ test "buildHeaders with token" {
     try testing.expectEqualStrings("X", h.get("x-csrf-token").?);
     try testing.expectEqualStrings("u", h.get("x-param-user-id").?);
     const params = [_]Param{
-        .{ .name = "x-param-plat", .value = "1" },      .{ .name = "x-param-vn", .value = "4.42.0.2770" },
-        .{ .name = "x-param-vc", .value = "2770" },     .{ .name = "x-param-pkgn", .value = "com.netease.gameviewer" },
-        .{ .name = "x-param-chn", .value = "gwqd" },    .{ .name = "x-param-lang", .value = "zh-CN" },
-        .{ .name = "x-param-cnt", .value = "CN" },      .{ .name = "x-param-client-id", .value = "c" },
-        .{ .name = "x-param-device-id", .value = "d" }, .{ .name = "x-param-system-id", .value = "S" },
-        .{ .name = "x-param-user-id", .value = "u" },   .{ .name = "x-param-ts", .value = "1" },
+        .{ .name = "x-param-plat", .value = "1" },             .{ .name = "x-param-vn", .value = version_name },
+        .{ .name = "x-param-vc", .value = wire.client_build }, .{ .name = "x-param-pkgn", .value = "com.netease.gameviewer" },
+        .{ .name = "x-param-chn", .value = "gwqd" },           .{ .name = "x-param-lang", .value = "zh-CN" },
+        .{ .name = "x-param-cnt", .value = "CN" },             .{ .name = "x-param-client-id", .value = "c" },
+        .{ .name = "x-param-device-id", .value = "d" },        .{ .name = "x-param-system-id", .value = "S" },
+        .{ .name = "x-param-user-id", .value = "u" },          .{ .name = "x-param-ts", .value = "1" },
     };
     try testing.expectEqualStrings(&sign("custom", "GET", "/api/v1/device/list", &params, ""), h.get("X-Param-SIGN").?);
 }

@@ -46,13 +46,28 @@ test "vectors: build_headers" {
         };
         const want = v.object.get("headers").?.object;
         const ts = try std.fmt.parseInt(i64, want.get("x-param-ts").?.string, 10);
+        // The vectors carry the client version upstream pinned. Check upstream's signature over its
+        // own headers, then expect the same headers with the current version and its signature.
+        const key = if (cfg.sign_key.len != 0) cfg.sign_key else api.default_sign_key;
+        var upstream: std.ArrayList(api.Param) = .empty;
+        var current: std.ArrayList(api.Param) = .empty;
+        var pit = want.iterator();
+        while (pit.next()) |kv| {
+            const name = kv.key_ptr.*;
+            if (!std.mem.startsWith(u8, name, "x-param-") or std.mem.eql(u8, name, "x-param-sign")) continue;
+            try upstream.append(a.allocator(), .{ .name = name, .value = kv.value_ptr.string });
+            try current.append(a.allocator(), .{ .name = name, .value = currentVersion(kv.value_ptr.string) });
+        }
+        const sign_args = .{ s(v, "method"), s(v, "path") };
+        try testing.expectEqualStrings(want.get("x-param-sign").?.string, &api.sign(key, sign_args[0], sign_args[1], upstream.items, s(v, "body")));
+        const want_sign = api.sign(key, sign_args[0], sign_args[1], current.items, s(v, "body"));
         var h: api.Headers = .{};
         try api.buildHeaders(&h, &cfg, s(v, "method"), s(v, "path"), s(v, "body"), ts);
         var it = want.iterator();
         var n: usize = 0;
         while (it.next()) |kv| {
             const name = kv.key_ptr.*;
-            const value = kv.value_ptr.string;
+            const value = if (std.mem.eql(u8, name, "x-param-sign")) &want_sign else currentVersion(kv.value_ptr.string);
             // std.http sends these two from Request.Headers, not from the list.
             if (std.mem.eql(u8, name, "user-agent")) {
                 try testing.expectEqualStrings(api.user_agent, value);
@@ -69,6 +84,21 @@ test "vectors: build_headers" {
         }
         try testing.expectEqual(n, h.len);
     }
+}
+
+/// Client version strings in the vectors, as upstream pinned them (spec §10).
+const upstream_version = "4.42.0";
+const upstream_build = "2770";
+
+/// Maps a vector value that carries upstream's client version to the one uucli sends.
+fn currentVersion(value: []const u8) []const u8 {
+    const pairs = .{
+        .{ upstream_version ++ "." ++ upstream_build, wire.client_version ++ "." ++ wire.client_build },
+        .{ upstream_build, wire.client_build },
+        .{ "UURemote/" ++ upstream_version ++ " (Windows NT 10.0; Win64; x64)", api.user_agent },
+    };
+    inline for (pairs) |p| if (std.mem.eql(u8, value, p[0])) return p[1];
+    return value;
 }
 
 test "vectors: csrf_from_token" {
@@ -138,6 +168,14 @@ fn expectHex(want: []const u8, got: []const u8) !void {
     try testing.expectEqualStrings(want, g);
 }
 
+fn hexOf(comptime byte: u8) *const [2]u8 {
+    return comptime std.fmt.comptimePrint("{x:0>2}", .{byte});
+}
+
+fn hexStr(comptime bytes: []const u8) *const [bytes.len * 2]u8 {
+    return comptime std.fmt.comptimePrint("{x}", .{bytes});
+}
+
 fn u64Of(v: Value, key: []const u8) u64 {
     return switch (v.object.get(key).?) {
         .integer => |i| @intCast(i),
@@ -169,7 +207,12 @@ test "vectors: connect options and control request" {
     const root = try loadWire(ar);
     for (root.object.get("sessions").?.array.items) |v| {
         const capture: u32 = @intCast(u64Of(v, "capture_type"));
-        try expectHex(s(v, "connect_options"), try wire.connectOptions(ar, capture, s(v, "device_id")));
+        // Field 12 (types 8 and 9) carries the client version; expect the current one there.
+        const upstream_field = "62" ++ hexOf(upstream_version.len) ++ hexStr(upstream_version);
+        const current_field = "62" ++ hexOf(wire.client_version.len) ++ hexStr(wire.client_version);
+        const want = try std.mem.replaceOwned(u8, ar, s(v, "connect_options"), upstream_field, current_field);
+        try testing.expectEqual(capture != 5, !std.mem.eql(u8, want, s(v, "connect_options")));
+        try expectHex(want, try wire.connectOptions(ar, capture, s(v, "device_id")));
         try testing.expectEqualStrings(s(v, "control"), try wire.controlRequest(ar, capture, s(v, "app_control_id")));
     }
 }
